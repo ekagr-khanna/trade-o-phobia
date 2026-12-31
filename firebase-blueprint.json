@@ -1,0 +1,169 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and comfort preferences for TRADE-O-PHOBIA.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "provider": { "type": "string", "enum": ["google.com", "password"] },
+        "preferences": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "provider", "preferences", "createdAt", "updatedAt"]
+    },
+    "SimulationState": {
+      "title": "SimulationState",
+      "description": "User's fictional simulation state storing virtual balance, round, holdings map, and seed.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "simulationSeed": { "type": "number" },
+        "currentRound": { "type": "number" },
+        "virtualBalance": { "type": "number" },
+        "startingCredits": { "type": "number" },
+        "simulatedPortfolioValue": { "type": "number" },
+        "portfolio": { "type": "object" },
+        "companyValues": { "type": "object" },
+        "reviewedEventIds": { "type": "array" },
+        "totalActionsCount": { "type": "number" },
+        "learningLevel": { "type": "string", "maxLength": 40 },
+        "schemaVersion": { "type": "number" },
+        "simulationCreatedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "simulationSeed",
+        "currentRound",
+        "virtualBalance",
+        "startingCredits",
+        "simulatedPortfolioValue",
+        "portfolio",
+        "learningLevel",
+        "schemaVersion",
+        "simulationCreatedAt",
+        "updatedAt"
+      ]
+    },
+    "VirtualTransactionRecord": {
+      "title": "VirtualTransactionRecord",
+      "description": "Immutable simulated transaction record for adding or reducing fictional units.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fictionalCompanyId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "simCode": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "actionType": { "type": "string", "enum": ["ADD", "REDUCE"] },
+        "virtualUnits": { "type": "number" },
+        "simulatedUnitValue": { "type": "number" },
+        "simulatedTotal": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "round": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "fictionalCompanyId",
+        "companyName",
+        "simCode",
+        "actionType",
+        "virtualUnits",
+        "simulatedUnitValue",
+        "simulatedTotal",
+        "balanceAfter",
+        "round",
+        "createdAt"
+      ]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "Fictional company bookmarked in a user's personal watchlist.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fictionalCompanyId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fictionalCompanyId", "addedAt"]
+    },
+    "LearningProgress": {
+      "title": "LearningProgress",
+      "description": "Academy lesson completion and knowledge check score for one user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "moduleId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completed": { "type": "boolean" },
+        "progress": { "type": "number" },
+        "quizCorrect": { "type": "number" },
+        "quizTotal": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "moduleId", "completed", "progress", "updatedAt"]
+    },
+    "ScenarioProgress": {
+      "title": "ScenarioProgress",
+      "description": "Playable scenario completion and reflection record for one user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scenarioId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "currentStage": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "result": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "scenarioId", "currentStage", "completed", "updatedAt"]
+    },
+    "PublicTemplate": {
+      "title": "PublicTemplate",
+      "description": "Read-only fictional company or scenario reference template.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 }
+      },
+      "required": ["id", "title"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profile and comfort preferences (owner only)."
+    },
+    "/users/{userId}/simulation/current": {
+      "schema": { "$ref": "#/entities/SimulationState" },
+      "description": "Active fictional simulation state for verified owner."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/VirtualTransactionRecord" },
+      "description": "Append-only ledger of simulated ADD/REDUCE actions for verified owner."
+    },
+    "/users/{userId}/watchlist/{companyId}": {
+      "schema": { "$ref": "#/entities/WatchlistItem" },
+      "description": "User's bookmarked fictional companies."
+    },
+    "/users/{userId}/learningProgress/{moduleId}": {
+      "schema": { "$ref": "#/entities/LearningProgress" },
+      "description": "Academy lesson completion and knowledge check results."
+    },
+    "/users/{userId}/scenarioProgress/{scenarioId}": {
+      "schema": { "$ref": "#/entities/ScenarioProgress" },
+      "description": "Scenario completion and reflection summaries."
+    },
+    "/publicCompanies/{companyId}": {
+      "schema": { "$ref": "#/entities/PublicTemplate" },
+      "description": "Read-only public fictional company catalog templates."
+    },
+    "/publicScenarios/{scenarioId}": {
+      "schema": { "$ref": "#/entities/PublicTemplate" },
+      "description": "Read-only public fictional scenario catalog templates."
+    }
+  }
+}

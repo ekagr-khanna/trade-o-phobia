@@ -1,0 +1,6 @@
+{
+  "name": "TRADE-O-PHOBIA",
+  "description": "A fictional market-learning and financial-literacy game by SOUEL. Explore a simulated economy with virtual SIM CREDITS—no real money, no real securities, no financial advice.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
