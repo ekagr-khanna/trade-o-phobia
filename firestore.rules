@@ -36,6 +36,11 @@ service cloud.firestore {
       return isVerified() && request.auth.uid == userId;
     }
 
+    function hasPaidPlan(userId) {
+      return isVerifiedOwner(userId)
+        && get(/databases/$(database)/documents/users/$(userId)).data.get('plan', 'free') == 'paid';
+    }
+
     function isValidPreferences(prefs) {
       return prefs is map
         && prefs.keys().hasAll(['soundEnabled', 'reducedMotion', 'fontSize', 'density'])
@@ -48,12 +53,13 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'provider', 'preferences', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'provider', 'preferences', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'provider', 'plan', 'preferences', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid == userId && data.uid == request.auth.uid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
         && data.provider in ['google.com', 'password']
+        && (!('plan' in data) || data.plan in ['free', 'paid'])
         && isValidPreferences(data.preferences)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -180,20 +186,20 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Authenticated read-only fictional reference templates
+    // Paid-only read-only fictional reference templates
     match /publicCompanies/{companyId} {
-      allow get: if isSignedIn() && isValidId(companyId);
-      allow list: if isSignedIn();
+      allow get: if isSignedIn() && hasPaidPlan(request.auth.uid) && isValidId(companyId);
+      allow list: if isSignedIn() && hasPaidPlan(request.auth.uid);
       allow write: if false;
     }
 
     match /publicScenarios/{scenarioId} {
-      allow get: if isSignedIn() && isValidId(scenarioId);
-      allow list: if isSignedIn();
+      allow get: if isSignedIn() && hasPaidPlan(request.auth.uid) && isValidId(scenarioId);
+      allow list: if isSignedIn() && hasPaidPlan(request.auth.uid);
       allow write: if false;
     }
 
-    // Private user profiles (strictly owner-isolated PII)
+    // Private user profiles (strictly owner-isolated PII; plan managed only in Firebase Console / Admin)
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -201,6 +207,7 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().email == request.auth.token.email
+        && (!('plan' in incoming()) || incoming().plan == 'free')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isOwner(userId)
@@ -209,22 +216,22 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().email == existing().email
         && incoming().provider == existing().provider
+        && incoming().get('plan', 'free') == existing().get('plan', 'free')
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferences', 'updatedAt']);
       allow delete: if isOwner(userId) && isValidId(userId);
 
-      // Active simulation state (requires verified email)
+      // Active simulation state (requires active paid plan set in Firebase)
       match /simulation/{simDocId} {
-        allow get: if isVerifiedOwner(userId) && isValidId(simDocId) && simDocId == 'current';
+        allow get: if hasPaidPlan(userId) && isValidId(simDocId) && simDocId == 'current';
         allow list: if false;
-        allow create: if isVerifiedOwner(userId)
+        allow create: if hasPaidPlan(userId)
           && isValidId(simDocId) && simDocId == 'current'
-          && exists(/databases/$(database)/documents/users/$(userId))
           && isValidSimulationState(incoming(), userId)
           && incoming().simulationCreatedAt == request.time
           && incoming().updatedAt == request.time;
-        allow update: if isVerifiedOwner(userId)
+        allow update: if hasPaidPlan(userId)
           && isValidId(simDocId) && simDocId == 'current'
           && isValidSimulationState(incoming(), userId)
           && incoming().userId == existing().userId
@@ -273,9 +280,9 @@ service cloud.firestore {
 
       // Immutable simulated transaction ledger
       match /transactions/{transactionId} {
-        allow get: if isVerifiedOwner(userId) && isValidId(transactionId) && resource.data.userId == request.auth.uid;
-        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if hasPaidPlan(userId) && isValidId(transactionId) && resource.data.userId == request.auth.uid;
+        allow list: if hasPaidPlan(userId) && resource.data.userId == request.auth.uid;
+        allow create: if hasPaidPlan(userId)
           && isValidId(transactionId)
           && exists(/databases/$(database)/documents/users/$(userId)/simulation/current)
           && isValidTransaction(incoming(), userId)
@@ -286,11 +293,10 @@ service cloud.firestore {
 
       // Personal watchlist
       match /watchlist/{companyId} {
-        allow get: if isVerifiedOwner(userId) && isValidId(companyId) && resource.data.userId == request.auth.uid;
-        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if hasPaidPlan(userId) && isValidId(companyId) && resource.data.userId == request.auth.uid;
+        allow list: if hasPaidPlan(userId) && resource.data.userId == request.auth.uid;
+        allow create: if hasPaidPlan(userId)
           && isValidId(companyId)
-          && exists(/databases/$(database)/documents/users/$(userId))
           && isValidWatchlistItem(incoming(), userId, companyId)
           && incoming().addedAt == request.time;
         allow update: if false;
@@ -299,14 +305,13 @@ service cloud.firestore {
 
       // Learning centre progress
       match /learningProgress/{moduleId} {
-        allow get: if isVerifiedOwner(userId) && isValidId(moduleId) && resource.data.userId == request.auth.uid;
-        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if hasPaidPlan(userId) && isValidId(moduleId) && resource.data.userId == request.auth.uid;
+        allow list: if hasPaidPlan(userId) && resource.data.userId == request.auth.uid;
+        allow create: if hasPaidPlan(userId)
           && isValidId(moduleId)
-          && exists(/databases/$(database)/documents/users/$(userId))
           && isValidLearningProgress(incoming(), userId, moduleId)
           && incoming().updatedAt == request.time;
-        allow update: if isVerifiedOwner(userId)
+        allow update: if hasPaidPlan(userId)
           && isValidId(moduleId)
           && isValidLearningProgress(incoming(), userId, moduleId)
           && incoming().userId == existing().userId
@@ -318,14 +323,13 @@ service cloud.firestore {
 
       // Playable scenario progress
       match /scenarioProgress/{scenarioId} {
-        allow get: if isVerifiedOwner(userId) && isValidId(scenarioId) && resource.data.userId == request.auth.uid;
-        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if hasPaidPlan(userId) && isValidId(scenarioId) && resource.data.userId == request.auth.uid;
+        allow list: if hasPaidPlan(userId) && resource.data.userId == request.auth.uid;
+        allow create: if hasPaidPlan(userId)
           && isValidId(scenarioId)
-          && exists(/databases/$(database)/documents/users/$(userId))
           && isValidScenarioProgress(incoming(), userId, scenarioId)
           && incoming().updatedAt == request.time;
-        allow update: if isVerifiedOwner(userId)
+        allow update: if hasPaidPlan(userId)
           && isValidId(scenarioId)
           && isValidScenarioProgress(incoming(), userId, scenarioId)
           && incoming().userId == existing().userId

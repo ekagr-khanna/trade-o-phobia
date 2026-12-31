@@ -35,13 +35,14 @@ import {
 interface UseGameStateOptions {
   userId: string | null;
   isVerified: boolean;
+  hasPaidPlan: boolean;
   authReady: boolean;
   profile: UserProfileDoc | null;
   onSyncPreferences?: (prefs: Partial<GameSettings>) => Promise<void>;
 }
 
 export function useGameState(options: UseGameStateOptions) {
-  const { userId, isVerified, authReady, profile, onSyncPreferences } = options;
+  const { userId, isVerified, hasPaidPlan, authReady, profile, onSyncPreferences } = options;
 
   const [state, setState] = useState<GameState>(() => {
     const loaded = loadLocalGameState();
@@ -67,10 +68,11 @@ export function useGameState(options: UseGameStateOptions) {
     []
   );
 
-  // Sync guest fallback locally
+  // Persist locally only for active paid subscribers
   useEffect(() => {
+    if (!hasPaidPlan) return;
     saveLocalGameState(state);
-  }, [state]);
+  }, [state, hasPaidPlan]);
 
   // Apply comfort preferences on document root
   useEffect(() => {
@@ -81,10 +83,10 @@ export function useGameState(options: UseGameStateOptions) {
     root.classList.toggle('density-compact', state.settings.density === 'compact');
   }, [state.settings.reducedMotion, state.settings.fontSize, state.settings.density]);
 
-  // Load Firestore data once per verified signed-in user after profile doc is ensured
+  // Load Firestore data once per paid signed-in user after profile doc is ensured
   useEffect(() => {
     if (!authReady) return;
-    if (!userId || !isVerified) {
+    if (!userId || !isVerified || !hasPaidPlan) {
       loadedUidRef.current = null;
       setCloudSynced(false);
       return;
@@ -137,7 +139,7 @@ export function useGameState(options: UseGameStateOptions) {
     return () => {
       cancelled = true;
     };
-  }, [authReady, userId, isVerified, profile]);
+  }, [authReady, userId, isVerified, hasPaidPlan, profile]);
 
   const metrics = useMemo(
     () =>

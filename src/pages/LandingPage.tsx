@@ -10,14 +10,12 @@ interface LandingPageProps {
   companies: FictionalCompany[];
   onSignIn: () => void;
   onOpenPlans: () => void;
-  onPreviewGuest: () => void;
 }
 
 export function LandingPage({
   companies,
   onSignIn,
   onOpenPlans,
-  onPreviewGuest,
 }: LandingPageProps) {
   // Select a balanced mixed snapshot of rising and falling fictional companies
   const sorted = [...companies].sort((a, b) => {
@@ -79,15 +77,15 @@ export function LandingPage({
                 onClick={onSignIn}
                 className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-accent text-white text-[15px] font-semibold hover:bg-accent/92 transition-colors cursor-pointer"
               >
-                Enter the Market
+                Sign in with Google
                 <ArrowRight className="w-4 h-4" />
               </button>
               <button
                 type="button"
-                onClick={onPreviewGuest}
+                onClick={onOpenPlans}
                 className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full bg-card border border-line text-ink text-[15px] font-medium hover:bg-surface/70 transition-colors cursor-pointer"
               >
-                Explore as guest
+                View ₹49 subscription
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted pt-1">

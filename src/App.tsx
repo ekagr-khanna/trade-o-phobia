@@ -18,10 +18,10 @@ import { SettingsPage } from './pages/SettingsPage';
 import type { AppRoute, GameSettings } from './types/market';
 
 function WorkspaceApp() {
-  const { user, profile, authReady, isVerified, logout, saveProfileUpdates } = useAuth();
+  const { user, profile, authReady, isVerified, isPaid, logout, refreshProfile, saveProfileUpdates } =
+    useAuth();
   const [route, setRoute] = useState<AppRoute>('landing');
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
-  const [guestMode, setGuestMode] = useState(false);
 
   const handleSyncPreferences = useCallback(
     async (partial: Partial<GameSettings>) => {
@@ -39,10 +39,11 @@ function WorkspaceApp() {
 
   const game = useGameState({
     userId: user?.uid ?? null,
-    isVerified,
+    isVerified: isVerified && isPaid,
+    hasPaidPlan: isPaid,
     authReady,
     profile,
-    onSyncPreferences: user ? handleSyncPreferences : undefined,
+    onSyncPreferences: user && isPaid ? handleSyncPreferences : undefined,
   });
 
   const openCompany = (companyId: string) => {
@@ -68,23 +69,22 @@ function WorkspaceApp() {
   }
 
   // Dedicated Google Sign-In screen
-  if (route === 'auth') {
+  if (!user && route === 'auth') {
     return (
       <AuthScreen
         onBackToLanding={() => setRoute('landing')}
         onAuthenticated={() => {
-          setGuestMode(false);
           setRoute('home');
         }}
       />
     );
   }
 
-  // Unauthenticated users can view Landing or Plans directly without forcing login
-  if (!user && !guestMode && route === 'plans') {
+  // Unauthenticated users can view Landing or ₹49 Subscription info only (zero guest access)
+  if (!user && route === 'plans') {
     return (
       <div className="min-h-screen bg-app text-ink px-4 sm:px-6 lg:px-8 py-8">
-        <div className="max-w-4xl mx-auto mb-4">
+        <div className="max-w-3xl mx-auto mb-4">
           <button
             type="button"
             onClick={() => setRoute('landing')}
@@ -94,6 +94,7 @@ function WorkspaceApp() {
           </button>
         </div>
         <PlansPage
+          mode="public"
           isSignedIn={false}
           onSignIn={() => setRoute('auth')}
         />
@@ -101,28 +102,56 @@ function WorkspaceApp() {
     );
   }
 
-  if (!user && !guestMode) {
+  if (!user) {
     return (
       <LandingPage
         companies={game.state.companies}
         onSignIn={() => setRoute('auth')}
         onOpenPlans={() => setRoute('plans')}
-        onPreviewGuest={() => {
-          setGuestMode(true);
-          setRoute('home');
-        }}
       />
     );
   }
 
-  const activeRoute: AppRoute = route === 'landing' ? 'home' : route;
+  // Signed in, waiting briefly for profile doc if not yet hydrated
+  if (!profile || profile.uid !== user.uid) {
+    return (
+      <div className="min-h-screen bg-app text-ink flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="w-6 h-6 animate-spin text-accent" />
+          <p className="text-sm text-muted">Checking your subscription status…</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Strict paywall: block everything until plan is set to "paid" in Firebase
+  if (!isPaid) {
+    return (
+      <div className="min-h-screen bg-app text-ink px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        <PlansPage
+          mode="locked"
+          userId={user.uid}
+          userEmail={user.email ?? undefined}
+          isSignedIn
+          onSignIn={() => setRoute('auth')}
+          onRefreshPlan={refreshProfile}
+          onSignOut={() => {
+            void logout().then(() => {
+              setRoute('landing');
+            });
+          }}
+        />
+      </div>
+    );
+  }
+
+  const activeRoute: AppRoute = route === 'landing' || route === 'auth' ? 'home' : route;
   const activeCompany =
     game.state.companies.find((c) => c.id === selectedCompanyId) ?? game.state.companies[0];
 
-  const displayName = user
-    ? profile?.displayName ?? user.displayName ?? user.email?.split('@')[0] ?? 'Player'
-    : 'Guest Explorer';
-  const email = user?.email ?? 'Local guest session';
+  const displayName =
+    profile.displayName ?? user.displayName ?? user.email?.split('@')[0] ?? 'Player';
+  const email = user.email ?? '';
 
   return (
     <AppShell
@@ -138,12 +167,11 @@ function WorkspaceApp() {
       onReviewEvent={game.markEventReviewed}
       displayName={displayName}
       email={email}
-      photoURL={user?.photoURL ?? profile?.photoURL}
-      isGuest={!user}
+      photoURL={user.photoURL ?? profile.photoURL}
+      isGuest={false}
       onOpenAuth={() => setRoute('auth')}
       onSignOut={() => {
         void logout().then(() => {
-          setGuestMode(false);
           setRoute('landing');
         });
       }}
@@ -244,12 +272,13 @@ function WorkspaceApp() {
 
           {activeRoute === 'plans' && (
             <PlansPage
-              userEmail={user?.email ?? undefined}
-              isSignedIn={Boolean(user)}
+              mode="active"
+              userId={user.uid}
+              userEmail={user.email ?? undefined}
+              isSignedIn
               onSignIn={() => setRoute('auth')}
               onSignOut={() => {
                 void logout().then(() => {
-                  setGuestMode(false);
                   setRoute('landing');
                 });
               }}

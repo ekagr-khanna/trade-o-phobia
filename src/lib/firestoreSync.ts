@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -38,12 +39,15 @@ export interface UserPreferences {
   density: DensityPreference;
 }
 
+export type SubscriptionPlan = 'free' | 'paid';
+
 export interface UserProfileDoc {
   uid: string;
   displayName: string;
   email: string;
   photoURL?: string;
   provider: 'google.com' | 'password';
+  plan: SubscriptionPlan;
   preferences: UserPreferences;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -72,6 +76,10 @@ function sanitizePreferences(prefs?: Partial<UserPreferences>): UserPreferences 
   };
 }
 
+export function normalizePlan(raw: unknown): SubscriptionPlan {
+  return raw === 'paid' ? 'paid' : 'free';
+}
+
 const inFlightProfileEnsures = new Map<string, Promise<UserProfileDoc>>();
 const inFlightSimulationLoads = new Map<string, Promise<RemoteSimulationBundle>>();
 
@@ -91,10 +99,17 @@ export function ensureUserProfile(
       const snap = await getDoc(ref);
       if (snap.exists()) {
         exists = true;
-        const data = snap.data() as UserProfileDoc;
+        const data = snap.data() as Partial<UserProfileDoc>;
         return {
-          ...data,
+          uid: data.uid ?? user.uid,
+          displayName: sanitizeDisplayName(data.displayName, data.email ?? user.email),
+          email: data.email ?? user.email ?? '',
+          photoURL: data.photoURL,
+          provider: data.provider === 'password' ? 'password' : 'google.com',
+          plan: normalizePlan(data.plan),
           preferences: sanitizePreferences(data.preferences),
+          createdAt: data.createdAt,
+          updatedAt: data.updatedAt,
         };
       }
     } catch (error) {
@@ -113,6 +128,7 @@ export function ensureUserProfile(
       displayName,
       email,
       provider,
+      plan: 'free',
       preferences: { ...DEFAULT_USER_PREFERENCES },
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -129,6 +145,7 @@ export function ensureUserProfile(
         email,
         photoURL: user.photoURL && user.photoURL.length <= 500 ? user.photoURL : undefined,
         provider,
+        plan: 'free',
         preferences: { ...DEFAULT_USER_PREFERENCES },
       };
     } catch (error) {
@@ -137,10 +154,17 @@ export function ensureUserProfile(
       try {
         const retrySnap = await getDoc(ref);
         if (retrySnap.exists()) {
-          const data = retrySnap.data() as UserProfileDoc;
+          const data = retrySnap.data() as Partial<UserProfileDoc>;
           return {
-            ...data,
+            uid: data.uid ?? user.uid,
+            displayName: sanitizeDisplayName(data.displayName, data.email ?? user.email),
+            email: data.email ?? user.email ?? '',
+            photoURL: data.photoURL,
+            provider: data.provider === 'password' ? 'password' : 'google.com',
+            plan: normalizePlan(data.plan),
             preferences: sanitizePreferences(data.preferences),
+            createdAt: data.createdAt,
+            updatedAt: data.updatedAt,
           };
         }
       } catch {
@@ -157,6 +181,57 @@ export function ensureUserProfile(
     }
   });
   return task;
+}
+
+export async function fetchUserProfileFresh(userId: string): Promise<UserProfileDoc | null> {
+  const path = `users/${userId}`;
+  const ref = doc(db, 'users', userId);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    const data = snap.data() as Partial<UserProfileDoc>;
+    return {
+      uid: data.uid ?? userId,
+      displayName: sanitizeDisplayName(data.displayName, data.email),
+      email: data.email ?? '',
+      photoURL: data.photoURL,
+      provider: data.provider === 'password' ? 'password' : 'google.com',
+      plan: normalizePlan(data.plan),
+      preferences: sanitizePreferences(data.preferences),
+      createdAt: data.createdAt,
+      updatedAt: data.updatedAt,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function subscribeUserProfile(
+  userId: string,
+  onProfile: (profile: UserProfileDoc) => void
+): () => void {
+  const ref = doc(db, 'users', userId);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data() as Partial<UserProfileDoc>;
+      onProfile({
+        uid: data.uid ?? userId,
+        displayName: sanitizeDisplayName(data.displayName, data.email),
+        email: data.email ?? '',
+        photoURL: data.photoURL,
+        provider: data.provider === 'password' ? 'password' : 'google.com',
+        plan: normalizePlan(data.plan),
+        preferences: sanitizePreferences(data.preferences),
+        createdAt: data.createdAt,
+        updatedAt: data.updatedAt,
+      });
+    },
+    (error) => {
+      console.error('Subscription profile listener error:', error);
+    }
+  );
 }
 
 export async function updateUserProfileFields(

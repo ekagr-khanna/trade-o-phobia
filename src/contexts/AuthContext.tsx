@@ -18,6 +18,8 @@ import { auth, testConnection } from '../lib/firebase';
 import {
   deleteAllUserFirestoreData,
   ensureUserProfile,
+  fetchUserProfileFresh,
+  subscribeUserProfile,
   updateUserProfileFields,
   type UserPreferences,
   type UserProfileDoc,
@@ -28,8 +30,10 @@ interface AuthContextValue {
   profile: UserProfileDoc | null;
   authReady: boolean;
   isVerified: boolean;
+  isPaid: boolean;
   loginWithGoogle: () => Promise<User>;
   logout: () => Promise<void>;
+  refreshProfile: () => Promise<boolean>;
   saveProfileUpdates: (updates: {
     displayName?: string;
     preferences?: Partial<UserPreferences>;
@@ -69,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 email: nextUser.email || '',
                 photoURL: nextUser.photoURL ?? undefined,
                 provider: 'google.com',
+                plan: 'free',
                 preferences: {
                   soundEnabled: false,
                   reducedMotion: false,
@@ -86,12 +91,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return unsubscribe;
   }, []);
 
+  // Live subscription so flipping `plan` to "paid" in Firebase Console unlocks immediately
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) return;
+    return subscribeUserProfile(uid, (liveProfile) => {
+      setProfile(liveProfile);
+    });
+  }, [user?.uid]);
+
   const loginWithGoogle = useCallback(async () => {
     const nextUser = await signInWithGoogle();
     const ensured = await ensureUserProfile(nextUser);
     setProfile(ensured);
     setUser(nextUser);
     return nextUser;
+  }, []);
+
+  const refreshProfile = useCallback(async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    const fresh = await fetchUserProfileFresh(auth.currentUser.uid);
+    if (fresh) {
+      setProfile(fresh);
+      return fresh.plan === 'paid';
+    }
+    return false;
   }, []);
 
   const logout = useCallback(async () => {
@@ -122,6 +146,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const isVerified = useMemo(() => Boolean(user), [user]);
+  const isPaid = useMemo(
+    () => Boolean(user && profile && profile.uid === user.uid && profile.plan === 'paid'),
+    [user, profile]
+  );
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -129,12 +157,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       authReady,
       isVerified,
+      isPaid,
       loginWithGoogle,
       logout,
+      refreshProfile,
       saveProfileUpdates,
       deleteAccount,
     }),
-    [user, profile, authReady, isVerified, loginWithGoogle, logout, saveProfileUpdates, deleteAccount]
+    [
+      user,
+      profile,
+      authReady,
+      isVerified,
+      isPaid,
+      loginWithGoogle,
+      logout,
+      refreshProfile,
+      saveProfileUpdates,
+      deleteAccount,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

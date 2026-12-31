@@ -10,6 +10,7 @@
         "email": { "type": "string", "format": "email", "maxLength": 160 },
         "photoURL": { "type": "string", "maxLength": 500 },
         "provider": { "type": "string", "enum": ["google.com", "password"] },
+        "plan": { "type": "string", "enum": ["free", "paid"] },
         "preferences": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
